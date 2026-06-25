@@ -215,7 +215,7 @@ impl Plugin for Tuner {
                     smoothed_cents = 0.3 * cents + 0.7 * smoothed_cents;
 
                     status.midi_note.store(midi_round, Ordering::Relaxed);
-                    status.cents.store(cents, Ordering::Relaxed);
+                    status.cents.store(smoothed_cents, Ordering::Relaxed);
 
                 }
 
