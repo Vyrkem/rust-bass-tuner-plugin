@@ -1,0 +1,14 @@
+[package]
+name = "bass-tuner"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug" }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug" }
+atomic_float = "1.0"
+triple_buffer = "8"
+hound = "3.5"
