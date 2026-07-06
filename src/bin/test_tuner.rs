@@ -1,27 +1,53 @@
+use bass_tuner::{freq_to_note, yin_detect};
 use hound::WavReader;
-use bass_tuner::{yin_detect, freq_to_note};
-// copie yin_detect et freq_to_note ici ou les importe depuis lib.rs
+use std::env;
+use std::process::exit;
+
+const REFERENCE_HZ: f32 = 440.0;
+const YIN_THRESHOLD: f32 = 0.15;
+const WINDOW_SIZE: usize = 4096;
+const HOP: usize = 2048;
 
 fn main() {
-    let mut reader = WavReader::open("test.wav").unwrap();
-    let sample_rate = reader.spec().sample_rate as f32;
+    let path = env::args().nth(1).unwrap_or_else(|| {
+        eprintln!("Usage: test_tuner <file.wav>");
+        exit(1);
+    });
 
+    let mut reader = match WavReader::open(&path) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Failed to open {path}: {e}");
+            exit(1);
+        }
+    };
+
+    let spec = reader.spec();
+    let sample_rate = spec.sample_rate as f32;
+    let channels = spec.channels as usize;
+
+    // Keep only channel 0 if the file is stereo.
     let samples: Vec<f32> = reader
         .samples::<i16>()
-        .map(|s| s.unwrap() as f32 / 32768.0)
+        .enumerate()
+        .filter_map(|(i, s)| (i % channels == 0).then(|| s.ok().map(|v| v as f32 / 32768.0)))
+        .flatten()
         .collect();
 
-    let window_size = 4096;
-    let hop = 2048;
-
-    for i in (0..samples.len().saturating_sub(window_size)).step_by(hop) {
-        let window = &samples[i..i + window_size];
-        if let Some(freq) = yin_detect(window, sample_rate, 0.15) {
-            let (note, octave) = freq_to_note(freq);
-            let midi = 12.0 * (freq / 440.0).log2() + 69.0;
+    for i in (0..samples.len().saturating_sub(WINDOW_SIZE)).step_by(HOP) {
+        let window = &samples[i..i + WINDOW_SIZE];
+        if let Some(freq) = yin_detect(window, sample_rate, YIN_THRESHOLD) {
+            let (note, octave) = freq_to_note(freq, REFERENCE_HZ);
+            let midi: f32 = 12.0 * (freq / REFERENCE_HZ).log2() + 69.0;
             let cents = (midi - midi.round()) * 100.0;
-            println!("{:.2}s → {}{}  {:.1} cents  ({:.1} Hz)",
-                i as f32 / sample_rate, note, octave, cents, freq);
+            println!(
+                "{:.2}s → {}{}  {:+.1} cents  ({:.1} Hz)",
+                i as f32 / sample_rate,
+                note,
+                octave,
+                cents,
+                freq,
+            );
         }
     }
 }
